@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, batch, watermark
+from . import __version__, batch, traces, watermark
 from .cache import CleanCache
 from .core import (
     CLEAN,
@@ -32,6 +32,18 @@ def log_dir() -> Path:
 def fmt_time(s: float) -> str:
     s = int(s)
     return f"{s // 3600:d}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
+def ai_traces(path: Path, status: str) -> list[str]:
+    """AI traces of a checked file; a visible mark found by the check is added when the scan missed it."""
+    labels = traces.find_traces(path, deep=False)
+    if status == WATERMARK and not any(lb.startswith("可見浮水印") for lb in labels):
+        labels.append("可見浮水印")
+    return labels
+
+
+def traces_summary(n: int) -> str:
+    return f"其中 {n} 個有 AI 痕跡。" if n else "沒有找到 AI 痕跡。"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -83,6 +95,7 @@ def main(argv: list[str] | None = None) -> int:
 
     log_path = args.log or log_dir() / time.strftime("strip_%Y%m%d_%H%M%S.log")
     counts = {CLEANED: 0, WATERMARK: 0, CLEAN: 0, "failed": 0}
+    n_traces = 0
     opts = Options(keep_orientation=not args.drop_orientation, keep_workflow=args.keep_workflow,
                    keep_dates=not args.new_dates, crop=args.crop,
                    remove_watermark=args.remove_watermark)
@@ -97,6 +110,12 @@ def main(argv: list[str] | None = None) -> int:
             if r.error:
                 log.write(f"FAILED {p}: {r.error}\n")
                 print(f"\n  失敗：{p}（{r.error}）")
+            if args.dry_run and r.status != "failed":
+                labels = ai_traces(p, r.status)
+                if labels:
+                    n_traces += 1
+                    log.write(f"traces {p}: {' | '.join(labels)}\n")
+                    print(f"\n  AI 痕跡：{p}（{'、'.join(labels)}）")
             counts[r.status] += 1
             log.write(f"{r.status} {p}\n")
             eta = (time.time() - t0) / i * (len(targets) - i)
@@ -115,6 +134,8 @@ def main(argv: list[str] | None = None) -> int:
     if counts[WATERMARK]:
         what = "有" if args.dry_run else "去除了"
         print(f"（其中 {counts[WATERMARK]} 個{what} AI 浮水印）")
+    if args.dry_run:
+        print(traces_summary(n_traces))
     if cache and cache.hits:
         print(f"（其中 {cache.hits} 個上次已確認乾淨、之後沒改過，直接略過）")
     if unsupported:
