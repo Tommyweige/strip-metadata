@@ -127,7 +127,8 @@ def test_mp4(tmp_path, no_lib):
 
 def _fake_lib(monkeypatch, identify):
     monkeypatch.setattr(watermark, "available", lambda: True)
-    monkeypatch.setitem(sys.modules, "remove_ai_watermarks", types.SimpleNamespace(identify=identify))
+    monkeypatch.setitem(sys.modules, "remove_ai_watermarks", types.SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "remove_ai_watermarks.identify", types.SimpleNamespace(identify=identify))
 
 
 @pytest.mark.parametrize("deep", [False, True])
@@ -141,7 +142,7 @@ def test_library_labels_are_appended(tmp_path, monkeypatch, deep):
     _fake_lib(monkeypatch, identify)
     p = make_jpeg(tmp_path / "a.jpg")
     assert traces.find_traces(p, deep=deep) == ["內容憑證（C2PA）", "可能來源：Google Gemini",
-                                                "浮水印：Gemini sparkle"]
+                                                "偵測到：Gemini sparkle"]
     assert calls == [(p, deep, False)]
 
 

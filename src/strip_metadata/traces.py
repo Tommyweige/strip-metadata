@@ -183,11 +183,12 @@ def _identify_image(path: Path, deep: bool) -> list[str]:
 
     watermark._prepare_env()
     with watermark._lock:
-        import remove_ai_watermarks as raiw
+        # `identify` lives in a submodule of the same name; the package does not re-export it.
+        from remove_ai_watermarks.identify import identify
 
-        report = raiw.identify(path, check_visible=deep, check_invisible=False)
+        report = identify(path, check_visible=deep, check_invisible=False)
     labels = []
     if getattr(report, "platform", None):
         labels.append(f"可能來源：{report.platform}")
-    labels += [f"浮水印：{w}" for w in getattr(report, "watermarks", None) or ()]
+    labels += [f"偵測到：{w}" for w in getattr(report, "watermarks", None) or ()]
     return labels
