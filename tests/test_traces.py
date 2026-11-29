@@ -141,8 +141,9 @@ def test_library_labels_are_appended(tmp_path, monkeypatch, deep):
 
     _fake_lib(monkeypatch, identify)
     p = make_jpeg(tmp_path / "a.jpg")
+    # Without `deep` the library's mark list only restates the metadata found above, so it is left out.
     assert traces.find_traces(p, deep=deep) == ["內容憑證（C2PA）", "可能來源：Google Gemini",
-                                                "偵測到：Gemini sparkle"]
+                                                *(["偵測到：Gemini sparkle"] if deep else [])]
     assert calls == [(p, deep, False)]
 
 

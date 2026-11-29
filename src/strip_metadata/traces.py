@@ -190,5 +190,6 @@ def _identify_image(path: Path, deep: bool) -> list[str]:
     labels = []
     if getattr(report, "platform", None):
         labels.append(f"可能來源：{report.platform}")
-    labels += [f"偵測到：{w}" for w in getattr(report, "watermarks", None) or ()]
+    if deep:  # without the pixel check the list only restates the metadata the built-in scan reports
+        labels += [f"偵測到：{w}" for w in getattr(report, "watermarks", None) or ()]
     return labels
