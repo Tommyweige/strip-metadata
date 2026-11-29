@@ -27,7 +27,7 @@ Windows 第一次開啟可能出現「Windows 已保護您的電腦」，按「�
 
 也可以直接把資料夾拖到 `StripMetadata.exe` 的圖示上。
 
-勾選「只檢查，不修改」可以先看有多少檔案需要清除。有檔案失敗（例如正被播放器開著）時，關掉那個程式後按「重試失敗的檔案」。紀錄檔在 `%LOCALAPPDATA%\StripMetadata\logs`。
+勾選「只檢查，不修改」可以先看有多少檔案需要清除，並列出每個檔案裡的 AI 痕跡：內容憑證（和是哪家工具做的）、標成 AI 生成或 AI 修改過的標記、AI 工作流程；有勾「去除 AI 浮水印」時也會列出可見浮水印。檔案不會被改動。藏在像素裡的隱形浮水印（例如 SynthID）查不到，沒列出痕跡也不代表不是 AI 做的。有檔案失敗（例如正被播放器開著）時，關掉那個程式後按「重試失敗的檔案」。紀錄檔在 `%LOCALAPPDATA%\StripMetadata\logs`。
 
 > 注意：預設會直接覆蓋原檔。想保留原檔，請在「進階選項」勾選「另存到新資料夾」。
 
@@ -62,7 +62,7 @@ HEIC、TIFF、GIF、RAW 不處理，完成時會列出數量。
 StripMetadata.exe --cli "D:\Photos" --yes
 ```
 
-`--dry-run` 只檢查，`--drop-orientation` 連旋轉方向一起移除，`--keep-workflow` 保留 AI 工作流程，`--copy` 另存到「資料夾名_已清除」，`--new-dates` 不保留檔案日期，`--recheck` 全部重新檢查，`--log <檔案>` 指定紀錄檔，`--crop 9:16` 或 `--crop 16:9` 裁切影片，`--remove-watermark` 去除 AI 浮水印。
+`--dry-run` 只檢查（並列出 AI 痕跡），`--drop-orientation` 連旋轉方向一起移除，`--keep-workflow` 保留 AI 工作流程，`--copy` 另存到「資料夾名_已清除」，`--new-dates` 不保留檔案日期，`--recheck` 全部重新檢查，`--log <檔案>` 指定紀錄檔，`--crop 9:16` 或 `--crop 16:9` 裁切影片，`--remove-watermark` 去除 AI 浮水印。
 
 ## 開發
 
