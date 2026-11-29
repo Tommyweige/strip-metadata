@@ -1,8 +1,10 @@
+import shutil
 import time
 import tkinter as tk
+from pathlib import Path
 
 import pytest
-from conftest import HAS_FFMPEG, SECRET
+from conftest import FIXTURES, HAS_FFMPEG, SECRET
 
 from strip_metadata import cli
 from strip_metadata.core import CLEAN, CLEANED
@@ -194,3 +196,76 @@ def test_opening_advanced_grows_window_to_fit_everything(root, tmp_path_factory)
     root.update_idletasks()
     need = min(root.winfo_reqheight(), root.winfo_screenheight() - 80)
     assert root.minsize()[1] == need > closed
+
+
+def test_cli_dry_run_lists_ai_traces(media_dir, tmp_path_factory, capsys):
+    log = tmp_path_factory.mktemp("log") / "run.log"
+    before = {p: p.read_bytes() for p in all_media(media_dir)}
+    cli.main([str(media_dir), "--dry-run", "--recheck", "--log", str(log)])
+    out = capsys.readouterr().out
+    lines = [ln for ln in out.splitlines() if "AI 痕跡：" in ln]
+    photo = next(ln for ln in lines if "photo.jpg" in ln)
+    ai = next(ln for ln in lines if "ai.png" in ln)
+    assert "內容憑證（C2PA）" in photo
+    assert "內容憑證（C2PA）：OpenAI" in ai and "AI 工作流程（ComfyUI 等）" in ai
+    assert len(lines) == 2
+    assert "其中 2 個有 AI 痕跡。" in out
+    assert "traces " in log.read_text(encoding="utf-8")
+    assert {p: p.read_bytes() for p in all_media(media_dir)} == before
+
+
+def test_cli_dry_run_without_ai_traces(tmp_path, capsys):
+    shutil.copy(FIXTURES / "base.png", tmp_path / "base.png")
+    cli.main([str(tmp_path), "--dry-run", "--recheck"])
+    out = capsys.readouterr().out
+    assert "沒有找到 AI 痕跡。" in out and "AI 痕跡：" not in out
+
+
+def test_cli_clean_run_does_not_list_ai_traces(media_dir, capsys):
+    assert cli.main([str(media_dir), "--yes"]) == 0
+    assert "AI 痕跡" not in capsys.readouterr().out
+
+
+def test_gui_dry_run_lists_ai_traces(root, media_dir, monkeypatch, tmp_path_factory):
+    logs = tmp_path_factory.mktemp("logs")
+    monkeypatch.setattr("strip_metadata.gui.log_dir", lambda: logs)
+    before = {p: p.read_bytes() for p in all_media(media_dir)}
+    app = make_app(root, tmp_path_factory, confirm=lambda *_: True)
+    app.remember_clean.set(False)
+    app.dry_run.set(True)
+    app.start([media_dir])
+    pump(root, app, {"done"})
+    text = app.text.get("1.0", "end")
+    # the optional watermark library may append its own findings after the built-in ones
+    ai = next(ln for ln in text.splitlines() if ln.startswith("AI 痕跡：ai.png（"))
+    assert "內容憑證（C2PA）：OpenAI、AI 工作流程（ComfyUI 等）" in ai
+    assert "其中 2 個有 AI 痕跡。" in text
+    assert "traces " in app.log_path.read_text(encoding="utf-8")
+    assert {p: p.read_bytes() for p in all_media(media_dir)} == before
+
+    app.dry_run.set(False)  # a real run lists no traces
+    app.start([media_dir])
+    pump(root, app, {"done"})
+    assert app.text.get("1.0", "end").count("AI 痕跡") == text.count("AI 痕跡")
+
+
+def test_gui_handle_reports_no_ai_traces(root, tmp_path_factory):
+    app = make_app(root, tmp_path_factory)
+    app.state = "running"
+    app._handle(("progress", 1, 1, Path("x.png"), CLEAN, None, 0.1, 0.0, []))
+    app._handle(("done", 0.1, 0, True))
+    text = app.text.get("1.0", "end")
+    assert "沒有找到 AI 痕跡。" in text and "AI 痕跡：" not in text
+
+
+def test_cli_survives_console_without_the_characters(tmp_path, monkeypatch):
+    """A Traditional-Chinese Windows console (cp950) cannot show some file names; that must not crash."""
+    import io
+    import sys
+
+    shutil.copy(FIXTURES / "base.png", tmp_path / "发布.png")
+    buf = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(buf, encoding="cp950"))
+    assert cli.main([str(tmp_path), "--dry-run", "--recheck"]) == 0
+    sys.stdout.flush()
+    assert "找到圖片 1 張".encode("cp950") in buf.getvalue()

@@ -13,7 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import __version__, batch, integration, updates, watermark
 from .cache import CleanCache
-from .cli import fmt_time, log_dir
+from .cli import ai_traces, fmt_time, log_dir, traces_summary
 from .core import (
     CLEAN,
     CLEANED,
@@ -54,6 +54,7 @@ class App:
         self.stop_event = threading.Event()
         self.state = "idle"  # idle | scanning | running | done
         self.counts = {CLEANED: 0, WATERMARK: 0, CLEAN: 0, "failed": 0}
+        self.n_traces = 0
         self.failed: list[Path] = []
         self.roots: list[Path] = []
         self.pending: list[Path] = []
@@ -378,6 +379,7 @@ class App:
             return
         self.state = "running"
         self.counts = {CLEANED: 0, WATERMARK: 0, CLEAN: 0, "failed": 0}
+        self.n_traces = 0
         self.failed = []
         self.bar.configure(maximum=len(targets), value=0)
         self.log_path = log_dir() / time.strftime("strip_%Y%m%d_%H%M%S.log")
@@ -394,9 +396,12 @@ class App:
             for i, r in enumerate(results, 1):
                 if r.error:
                     log.write(f"FAILED {r.path}: {r.error}\n")
+                labels = ai_traces(r.path, r.status) if dry_run and r.status != "failed" else []
+                if labels:
+                    log.write(f"traces {r.path}: {' | '.join(labels)}\n")
                 log.write(f"{r.status} {r.path}" + (f" -> {r.dest}" if r.dest else "") + "\n")
                 eta = (time.time() - t0) / i * (len(targets) - i)
-                self.q.put(("progress", i, len(targets), r.path, r.status, r.error, r.took, eta))
+                self.q.put(("progress", i, len(targets), r.path, r.status, r.error, r.took, eta, labels))
             if self.stop_event.is_set():
                 log.write("stopped by user\n")
             for p in unsupported:
@@ -429,8 +434,11 @@ class App:
             self.update_label.pack(in_=self.top_anchor, anchor="w", pady=(0, 8))
             self._fit_window()
         elif kind == "progress":
-            _, i, n, p, status, err, took, eta = msg
+            _, i, n, p, status, err, took, eta, labels = msg
             self.counts[status] += 1
+            if labels:
+                self.n_traces += 1
+                self._write(f"AI 痕跡：{p.name}（{'、'.join(labels)}）")
             self.bar.configure(value=i)
             self.status.configure(text=f"{i}/{n}（{100 * i / n:.0f}%）  剩餘約 {fmt_time(eta)}")
             self.detail.configure(text=f"{p.name}  本檔 {took:.1f} 秒")
@@ -445,6 +453,8 @@ class App:
             summary = (f"完成{stopped}，耗時 {fmt_time(elapsed)}：{verb} {c[CLEANED] + c[WATERMARK]} 個、"
                        f"本來就乾淨 {c[CLEAN]} 個、失敗 {c['failed']} 個。")
             self._write(summary)
+            if dry_run:
+                self._write(traces_summary(self.n_traces))
             if c[WATERMARK]:
                 self._write(f"其中 {c[WATERMARK]} 個{'有' if dry_run else '去除了'} AI 浮水印。")
             if self.cache and self.cache.hits:
