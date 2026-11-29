@@ -256,3 +256,16 @@ def test_gui_handle_reports_no_ai_traces(root, tmp_path_factory):
     app._handle(("done", 0.1, 0, True))
     text = app.text.get("1.0", "end")
     assert "沒有找到 AI 痕跡。" in text and "AI 痕跡：" not in text
+
+
+def test_cli_survives_console_without_the_characters(tmp_path, monkeypatch):
+    """A Traditional-Chinese Windows console (cp950) cannot show some file names; that must not crash."""
+    import io
+    import sys
+
+    shutil.copy(FIXTURES / "base.png", tmp_path / "发布.png")
+    buf = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(buf, encoding="cp950"))
+    assert cli.main([str(tmp_path), "--dry-run", "--recheck"]) == 0
+    sys.stdout.flush()
+    assert "找到圖片 1 張".encode("cp950") in buf.getvalue()

@@ -49,6 +49,9 @@ def traces_summary(n: int) -> str:
 def main(argv: list[str] | None = None) -> int:
     if sys.stdout is None:  # windowed exe started with --cli: no console attached
         sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    # A cp950 console cannot show every file name (e.g. Simplified Chinese); show "?" instead of crashing.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(prog="strip-metadata", description="移除相片與影片的 EXIF 等資訊（含所有子資料夾）")
     ap.add_argument("paths", nargs="+", type=Path, help="資料夾或檔案")
     ap.add_argument("--dry-run", action="store_true", help="只檢查，不改檔")
